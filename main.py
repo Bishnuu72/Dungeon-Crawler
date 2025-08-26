@@ -39,6 +39,11 @@ enemies = None
 gems = None
 next_spawn_ms = 0
 
+# High score tracking (per session)
+highest_kills = 0
+highest_level = 0
+restart_msg_until_ms = 0  # For "Round Restarted!" message
+
 # Helper functions (defined at top level)
 def draw_text(surface, text, pos, color=(240, 240, 240), center=False, font=FONT, shadow=True):
     t = font.render(text, True, color)
@@ -79,7 +84,7 @@ def spawn_one_if_needed(now_ms):
         next_spawn_ms = now_ms + 600  # spawn_delay_ms = 600
 
 def reset_round(increment_round=False):
-    global collected_gems, total_gems, mission_complete, current_round, next_spawn_ms
+    global collected_gems, total_gems, mission_complete, current_round, next_spawn_ms, player_hp
     if increment_round:
         current_round += 1
     player.pos = pygame.math.Vector2(constants.SCREEN_WIDTH // 2, constants.SCREEN_HEIGHT // 2)
@@ -95,17 +100,27 @@ def reset_round(increment_round=False):
         gem = Gem(pos)
         gems.add(gem)
     mission_complete = False
+    # Increase fire rate by 1 per round
+    weapon.set_fire_rate(constants.FIRE_RATE + (current_round - 1))
+    # Full health on reset
+    player_hp = constants.PLAYER_HEALTH
 
-def reset_game():
-    global current_round, player_hp, kills, kill_msg_until_ms, game_over
-    current_round = 1
+def reset_game(restart_current_round=False):
+    global current_round, player_hp, kills, kill_msg_until_ms, game_over, restart_msg_until_ms, highest_kills, highest_level
+    # Update high scores
+    highest_kills = max(highest_kills, kills)
+    highest_level = max(highest_level, current_round)
+
     player_hp = float(constants.PLAYER_HEALTH)
     kills = 0
     kill_msg_until_ms = 0
     game_over = False
-    reset_round()  # Reset to round 1
+    if not restart_current_round:
+        current_round = 1  # Full reset to round 1
+    reset_round()  # Reset current round (or round 1)
+    restart_msg_until_ms = pygame.time.get_ticks() + 1000  # Show restart message
 
-# Main Menu Function
+# Main Menu Function (added high scores display)
 def main_menu():
     button_width = 200
     button_height = 60
@@ -118,6 +133,9 @@ def main_menu():
 
         # Draw title
         draw_text(screen, "Dungeon Crawler", (constants.SCREEN_WIDTH // 2, constants.SCREEN_HEIGHT // 4), color=(255, 255, 255), center=True, font=BIG_FONT)
+
+        # Draw high scores
+        draw_text(screen, f"Highest Kills: {highest_kills} | Highest Level: {highest_level}", (constants.SCREEN_WIDTH // 2, constants.SCREEN_HEIGHT // 3), color=(200, 200, 200), center=True, font=FONT)
 
         # Draw buttons
         mouse_pos = pygame.mouse.get_pos()
@@ -146,7 +164,7 @@ def main_menu():
 # Game Function (the original game loop)
 def run_game():
     global moving_left, moving_right, moving_up, moving_down, firing, game_over, player_hp, kills, kill_msg_until_ms
-    global current_round, collected_gems, total_gems, mission_complete, mission_complete_time, player, weapon, enemies, gems, next_spawn_ms
+    global current_round, collected_gems, total_gems, mission_complete, mission_complete_time, player, weapon, enemies, gems, next_spawn_ms, restart_msg_until_ms
 
     # Reset variables
     moving_left = False
@@ -164,6 +182,7 @@ def run_game():
     mission_complete = False
     mission_complete_time = 0
     next_spawn_ms = 0
+    restart_msg_until_ms = 0
 
     # Initialize game objects
     player = Character(constants.SCREEN_WIDTH // 2, constants.SCREEN_HEIGHT // 2)
@@ -256,6 +275,8 @@ def run_game():
             draw_text(screen, "Enemy Killed!", (constants.SCREEN_WIDTH // 2, 40), color=(255, 230, 120), center=True, font=FONT)
         if mission_complete:
             draw_text(screen, "Mission Completed!", (constants.SCREEN_WIDTH // 2, constants.SCREEN_HEIGHT // 2), color=(120, 255, 120), center=True, font=BIG_FONT)
+        if now < restart_msg_until_ms:
+            draw_text(screen, "Round Restarted!", (constants.SCREEN_WIDTH // 2, 60), color=(120, 255, 120), center=True, font=FONT)
         draw_text(screen, constants.VERSION, (constants.SCREEN_WIDTH - 60, constants.SCREEN_HEIGHT - 24), color=(100, 100, 100), font=FONT)
 
         # Game over overlay
@@ -264,7 +285,7 @@ def run_game():
             overlay.fill((0, 0, 0, 150))
             screen.blit(overlay, (0, 0))
             draw_text(screen, "GAME OVER", (constants.SCREEN_WIDTH // 2, constants.SCREEN_HEIGHT // 2 - 20), color=(255, 80, 80), center=True, font=BIG_FONT)
-            draw_text(screen, "Press R to restart or ESC to quit", (constants.SCREEN_WIDTH // 2, constants.SCREEN_HEIGHT // 2 + 24), color=(230, 230, 230), center=True, font=FONT)
+            draw_text(screen, "Press R to restart current round or ESC to quit", (constants.SCREEN_WIDTH // 2, constants.SCREEN_HEIGHT // 2 + 24), color=(230, 230, 230), center=True, font=FONT)
 
         # Event handling
         for event in pygame.event.get():
@@ -278,7 +299,7 @@ def run_game():
                 if event.key == pygame.K_SPACE and not game_over:
                     firing = True
                 if event.key == pygame.K_r and game_over:
-                    reset_game()
+                    reset_game(restart_current_round=True)  # Restart current round
                 if event.key == pygame.K_ESCAPE and game_over:
                     run = False
             elif event.type == pygame.KEYUP:

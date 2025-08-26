@@ -67,12 +67,18 @@ class RangedWeapon:
         self.spread_deg = spread_deg
         self.projectiles = pygame.sprite.Group()
 
+        self.fire_rate = fire_rate  # Store fire rate
         self.cooldown_ms = max(1, int(1000 / max(0.001, fire_rate)))
         self._last_shot_ms = -10_000
 
         # stats (optional)
         self.shots_fired = 0
         self.shots_hit = 0
+
+    def set_fire_rate(self, new_rate):
+        """Dynamically update the fire rate and recalculate cooldown."""
+        self.fire_rate = max(1, new_rate)  # Ensure at least 1 to avoid division by zero
+        self.cooldown_ms = max(1, int(1000 / max(0.001, self.fire_rate)))
 
     def _now(self):
         return pygame.time.get_ticks()
